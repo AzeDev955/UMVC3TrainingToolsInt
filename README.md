@@ -44,6 +44,8 @@ If the game is set to fullscreen on first launch, the mod opens it in borderless
 
 Some effects keep their original visual or audio state when set by the mod, including Jamming Bomb, Turnabout, Dark Phoenix, Frank West's level aura, and MODOK's flame. Use **File → Reset Settings To Default** to restore the mod's settings.
 
+Use **Extra → P1 input delay** to add 0–10 battle frames of delay to P1's combat controls during the current session. The default is 0.
+
 ### Controller shortcuts
 
 - By default, **View / Select** opens Quick Training from the main menu, **R3** opens the tools window, and **L3** resets Training. Change or disable these shortcuts in **Controller shortcuts**. Bindings are saved in `UMVC3TrainingToolsInt.ini`.
@@ -99,6 +101,8 @@ Si el juego está configurado en pantalla completa al arrancar por primera vez, 
 | **Entradas** | Practica entradas tras un KO. Configura el retardo y la posición X/Y del KO, usa la posición inicial de un jugador o un acceso al centro o la esquina, derrota al personaje activo de cualquiera de los dos equipos al reiniciar o activa KO por personaje. Desactiva **Recuperación de vida** en el menú de pausa para usar estas opciones experimentales. |
 
 Algunos efectos conservan su estado visual o sonoro anterior al activarlos desde el mod, como Jamming Bomb, Turnabout, Fénix Oscura, el aura de nivel de Frank West o la llama de MODOK. Usa **Archivo → Restablecer ajustes** para recuperar los ajustes del mod.
+
+Usa **Extra → Retardo de entrada de J1** para añadir de 0 a 10 fotogramas de combate a los controles de J1 durante la sesión actual. El valor inicial es 0.
 
 ### Atajos del mando
 

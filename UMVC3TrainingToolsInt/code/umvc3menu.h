@@ -236,6 +236,9 @@ inline constexpr uintptr_t DummyFightInputCall = 0x14002e149;
 bool IsDummyControllerInputCallSupported();
 void SetDummyControllerInputHookInstalled();
 uint32_t ConvertDummyFightInput(int player, uint32_t buttons, int alternateControls);
+inline constexpr int MaxTrainingInputDelay = 10;
+int GetTrainingInputDelay();
+void SetTrainingInputDelay(int frames);
 #define ReplayLength (60*120)
 #define ReplayBufferSize 550
 inline uint8_t replayBuffer[ReplayLength][ReplayBufferSize];

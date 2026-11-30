@@ -344,6 +344,10 @@ PAD_TOOLS,Tool window,Ventana del mod
 PAD_RESET,Reset Training,Reiniciar entrenamiento
 PAD_SAVE_FAILED,Could not save controller bindings.,No se pudieron guardar los atajos del mando.
 PAD_HEADER,Controller shortcuts,Atajos del mando
+P1_INPUT_DELAY,P1 input delay,Retardo de entrada de J1
+P1_INPUT_DELAY_FRAMES,%d frames,%d fotogramas
+P1_INPUT_DELAY_HINT,Adds delay to P1 combat controls during Training. Set to 0 to disable.,Añade retardo a los controles de combate de J1 durante Entrenamiento. Usa 0 para desactivarlo.
+P1_INPUT_DELAY_UNAVAILABLE,Input delay requires the combat input hook.,El retardo de entrada requiere el acceso a los controles de combate.
 PAD_CONNECTED,Controller %lu connected,Mando %lu conectado
 PAD_NOT_CONNECTED,No XInput controller detected.,No se detectó ningún mando XInput.
 PAD_RESET_HINT,Left or right puts P2 in that corner. Down returns to center. Up swaps P1 and P2. Reset with no direction repeats the last positions.,Izquierda o derecha coloca a J2 en esa esquina. Abajo vuelve al centro. Arriba intercambia a J1 y J2. Reiniciar sin dirección repite las últimas posiciones.

@@ -463,6 +463,15 @@ static void TheExtraOptionsTab()
 		if (ImGui::Button(UiText("P1_RESTARTTRAINING")))
 			TrainingTeamEditor::RequestTrainingRestart();
 
+		const bool inputDelayAvailable = HasDummyControllerInputHook();
+		int inputDelay = GetTrainingInputDelay();
+		ImGui::BeginDisabled(!inputDelayAvailable);
+		if (ImGui::SliderInt(UiLabel("P1_INPUT_DELAY").c_str(), &inputDelay, 0, MaxTrainingInputDelay,
+			UiText("P1_INPUT_DELAY_FRAMES"), ImGuiSliderFlags_AlwaysClamp))
+			SetTrainingInputDelay(inputDelay);
+		ImGui::EndDisabled();
+		ImGui::TextWrapped("%s", UiText(inputDelayAvailable ? "P1_INPUT_DELAY_HINT" : "P1_INPUT_DELAY_UNAVAILABLE"));
+
 		ImGui::SeparatorText(UiText("P1_POSITIONING"));
 
 		ImGui::TextUnformatted(UiText("P1_PLAYER1POSITION"));
