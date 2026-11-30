@@ -498,6 +498,21 @@ namespace
 		return id > 0 && id < static_cast<int>(std::size(Roster));
 	}
 
+	bool ValidDraftSlot(const DraftSlot& fighter, int first)
+	{
+		return InRoster(fighter.id) && fighter.source >= first && fighter.source < first + SlotsPerTeam;
+	}
+
+	bool ValidDraft(const std::array<DraftSlot, SlotCount>& selection)
+	{
+		for (int slot = 0; slot < SlotCount; ++slot)
+		{
+			if (!ValidDraftSlot(selection[slot], slot / SlotsPerTeam * SlotsPerTeam))
+				return false;
+		}
+		return true;
+	}
+
 	bool HasAlternateCostume(int id)
 	{
 		static const auto available = []
@@ -1123,12 +1138,15 @@ namespace
 				{
 					const int slot = first + position;
 					auto& fighter = slots[slot];
+					const int id = fighter.id;
+					if (!InRoster(id))
+						continue;
 					ImGui::PushID(fighter.source);
 					ImGui::TableNextRow();
 					ImGui::TableNextColumn();
 					const bool expanded = ImGui::TreeNodeEx("##FighterDetails",
 						ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding,
-						"%s", Roster[fighter.id].name);
+						"%s", Roster[id].name);
 					ImGui::TableNextColumn();
 					ImGui::BeginDisabled(position == 0);
 					if (ImGui::ArrowButton("Up", ImGuiDir_Up))
@@ -1222,7 +1240,7 @@ namespace
 		Match current;
 		LoadedTeams loaded{};
 		ActionState action;
-		if (!ReadMatch(current) || current.settings != shown.settings || current.action != shown.action
+		if (!ValidDraft(selection) || !ReadMatch(current) || current.settings != shown.settings || current.action != shown.action
 			|| (pendingRestart.action == current.action && pendingRestart.settings == current.settings)
 			|| !SameSelection(current.teams, shown.teams) || !ReadLoadedTeams(loaded)
 			|| !ReadAction(current.action, action) || !IsFighting(action) || (action.flags & ReloadTeams))
@@ -1890,9 +1908,15 @@ void TrainingTeamEditor::Draw()
 		ImGui::EndTabItem();
 		return;
 	}
-	if (!trial.pending && (match.settings != draftFrom.settings || match.action != draftFrom.action
+	const bool validDraft = ValidDraft(draft);
+	if (!trial.pending && (!validDraft || match.settings != draftFrom.settings || match.action != draftFrom.action
 		|| !SameSelection(match.teams, draftFrom.teams)))
 		ResetDraft(match);
+	if (trial.pending && !validDraft)
+	{
+		ImGui::EndTabItem();
+		return;
+	}
 
 	ImGui::BeginDisabled(trial.pending);
 	DrawTeamDraft(draft);
