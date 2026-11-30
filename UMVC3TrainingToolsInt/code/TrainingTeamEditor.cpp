@@ -460,7 +460,7 @@ namespace
 		return match.action && Read(match.settings + SelectionOffset, match.teams);
 	}
 
-	bool ReadLoadedTeams(LoadedTeams& teams)
+	bool ReadLoadedTeams(LoadedTeams& teams, std::array<uintptr_t, SlotCount>* fightersBySlot = nullptr)
 	{
 		const auto characters = PointerAt(_addr(0x140d44a70));
 		if (!characters)
@@ -480,11 +480,14 @@ namespace
 			for (int position = 0; position < SlotsPerTeam; ++position)
 			{
 				const auto fighter = fighters[position];
-				auto& loaded = teams[side * SlotsPerTeam + position];
+				const auto slot = side * SlotsPerTeam + position;
+				auto& loaded = teams[slot];
 				if (!Read(fighter, loaded.gameClass) || !loaded.gameClass
 					|| !Read(fighter + LoadedAssistOffset, loaded.assist)
 					|| !Read(fighter + LoadedColorOffset, loaded.color))
 					return false;
+				if (fightersBySlot)
+					(*fightersBySlot)[slot] = fighter;
 			}
 		}
 		return true;
@@ -1220,6 +1223,7 @@ namespace
 		LoadedTeams loaded{};
 		ActionState action;
 		if (!ReadMatch(current) || current.settings != shown.settings || current.action != shown.action
+			|| (pendingRestart.action == current.action && pendingRestart.settings == current.settings)
 			|| !SameSelection(current.teams, shown.teams) || !ReadLoadedTeams(loaded)
 			|| !ReadAction(current.action, action) || !IsFighting(action) || (action.flags & ReloadTeams))
 		{
@@ -1457,6 +1461,9 @@ bool TrainingTeamEditor::RequestTrainingRestart(std::optional<XPositions> positi
 		Log(0, "restart: rejected step=%d next=%d restart=%u flags=0x%08X", action.step, action.nextStep, action.restart, action.flags);
 		return false;
 	}
+	if ((pendingRestart.action == match.action && pendingRestart.settings == match.settings)
+		|| trial.pending || trial.uncertain)
+		return false;
 	if (!Write(match.action + RestartOffset, RestartTraining))
 	{
 		Log(0, "restart: request write failed error=%lu", GetLastError());
@@ -1498,6 +1505,14 @@ void TrainingTeamEditor::UpdateTrainingRestart(bool watchNativeRestart)
 	if (!pendingRestart.action)
 		return;
 
+	const auto now = GetTickCount64();
+	if (now - pendingRestart.started >= RestartTimeoutMs)
+	{
+		Log(0, "restart: timed out step=%d next=%d restart=%u flags=0x%08X", action.step, action.nextStep,
+			action.restart, action.flags);
+		pendingRestart = {};
+		return;
+	}
 	if (!IsFighting(action) || (action.flags & ReloadTeams))
 	{
 		pendingRestart.readyAt = 0;
@@ -1505,11 +1520,36 @@ void TrainingTeamEditor::UpdateTrainingRestart(bool watchNativeRestart)
 		return;
 	}
 
-	const auto now = GetTickCount64();
 	if (now < pendingRestart.readyAt)
 		return;
 
 	LoadedTeams loaded{};
+	if (!pendingRestart.readyAt)
+	{
+		std::array<uintptr_t, SlotCount> fighters{};
+		if (!ReadLoadedTeams(loaded, &fighters))
+		{
+			LogRestartWait("teams not ready");
+			return;
+		}
+		const auto positions = pendingRestart.positions.value_or(XPositions{ p1Pos, p2Pos });
+		for (size_t slot = 0; slot < fighters.size(); ++slot)
+		{
+			if (!Write(fighters[slot] + 0x50, slot < SlotsPerTeam ? positions.p1 : positions.p2))
+			{
+				LogRestartWait("fighter positions not writable");
+				return;
+			}
+		}
+		Log(0, "restart: positions applied p1=%.1f p2=%.1f initial_placement=%d", positions.p1, positions.p2,
+			pendingRestart.initialPlacement);
+		if (pendingRestart.initialPlacement)
+			pendingRestart = {};
+		else
+			pendingRestart.readyAt = now + RestartSettleMs;
+		return;
+	}
+
 	if (!ReadLoadedTeams(loaded) || !CheckTheMode())
 	{
 		LogRestartWait("teams not ready");
@@ -1527,27 +1567,6 @@ void TrainingTeamEditor::UpdateTrainingRestart(bool watchNativeRestart)
 		|| !P2Character1Data || !P2Character2Data || !P2Character3Data)
 	{
 		LogRestartWait("fighter data not ready");
-		return;
-	}
-
-	if (!pendingRestart.readyAt)
-	{
-		const auto positions = pendingRestart.positions.value_or(XPositions{ p1Pos, p2Pos });
-		*(float*)(P1Character1Data + 0x50) = positions.p1;
-		*(float*)(P1Character2Data + 0x50) = positions.p1;
-		*(float*)(P1Character3Data + 0x50) = positions.p1;
-		*(float*)(P2Character1Data + 0x50) = positions.p2;
-		*(float*)(P2Character2Data + 0x50) = positions.p2;
-		*(float*)(P2Character3Data + 0x50) = positions.p2;
-		Log(0, "restart: positions applied p1=%.1f p2=%.1f initial_placement=%d", positions.p1, positions.p2,
-			pendingRestart.initialPlacement);
-		if (pendingRestart.initialPlacement)
-		{
-			pendingRestart = {};
-			return;
-		}
-		// Only the remaining settings need the settle delay.
-		pendingRestart.readyAt = now + RestartSettleMs;
 		return;
 	}
 
