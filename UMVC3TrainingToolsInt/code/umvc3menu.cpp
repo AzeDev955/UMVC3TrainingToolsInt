@@ -4078,6 +4078,7 @@ void TickUpdates()
 
 void ResetSettings()
 {
+	SetTrainingInputDelay(0);
 	if (GameMode == 5)
 	{
 		if (Player1CharNodeTree == 0 && Player2CharNodeTree == 0)
@@ -4289,10 +4290,61 @@ namespace
 	constexpr uintptr_t ControllerManagerAddress = 0x140d510a0;
 	constexpr uintptr_t GetControllerForPlayer = 0x14025ac40;
 	constexpr uintptr_t ReadControllerButtons = 0x1402b3700;
+	constexpr uintptr_t BattleFrameOffset = 0xf0;
 	// Tagged frames share the existing .dat frame size and travel through the same slots.
 	constexpr uint8_t DummyControllerFrameTag[] = { 'U', 'M', 'V', 'C', '3', 'P', '2', 1 };
 	bool dummyControllerInputHookInstalled = false;
 	std::atomic<bool> dummyCaptureGameFocused{ false };
+	std::atomic<int> trainingInputDelay{ 0 };
+	std::atomic<bool> clearTrainingInputDelay{ false };
+	bool playingBackP1Input = false;
+
+	uint32_t DelayPlayerInput(uint32_t input, bool liveInput)
+	{
+		struct History
+		{
+			uintptr_t action = 0;
+			uint32_t frame = 0;
+			int delay = 0;
+			int samples = 0;
+			size_t next = 0;
+			uint32_t output = 0;
+			std::array<uint32_t, MaxTrainingInputDelay> inputs{};
+		};
+		static History history;
+		const int delay = trainingInputDelay.load(std::memory_order_relaxed);
+		const bool focused = dummyCaptureGameFocused.load(std::memory_order_relaxed);
+		const auto action = delay && focused && liveInput
+			? TrainingTeamEditor::GetFightingAction() : 0;
+		const bool clear = clearTrainingInputDelay.exchange(false, std::memory_order_relaxed);
+		if (!action)
+		{
+			history.action = 0;
+			return input;
+		}
+
+		const auto frame = *reinterpret_cast<const uint32_t*>(action + BattleFrameOffset);
+		if (clear || action != history.action || delay != history.delay
+			|| frame < history.frame || frame - history.frame > 1)
+		{
+			history.action = action;
+			history.delay = delay;
+			history.samples = 0;
+			history.next = 0;
+		}
+		else if (frame == history.frame)
+		{
+			return history.output;
+		}
+
+		// The fight input can be read several times without advancing the battle frame.
+		history.frame = frame;
+		history.output = history.samples == delay ? history.inputs[history.next] : 0;
+		history.inputs[history.next] = input;
+		history.next = (history.next + 1) % delay;
+		history.samples = (std::min)(history.samples + 1, delay);
+		return history.output;
+	}
 
 	struct DummyControllerCapture
 	{
@@ -4498,7 +4550,7 @@ namespace
 			return;
 		}
 
-		const auto frame = *reinterpret_cast<const uint32_t*>(action + 0xf0);
+		const auto frame = *reinterpret_cast<const uint32_t*>(action + BattleFrameOffset);
 		if (capture.lastFrame && frame < *capture.lastFrame)
 		{
 			FinishDummyControllerCapture(false, "battle_frame_reset");
@@ -4760,7 +4812,7 @@ namespace
 		}
 
 		// The input hook can be used without advancing the battle frame.
-		const auto frame = *reinterpret_cast<const uint32_t*>(action + 0xf0);
+		const auto frame = *reinterpret_cast<const uint32_t*>(action + BattleFrameOffset);
 		if (action != state.action || frame < state.frame)
 		{
 			TraceDummyEnd("combat_context_changed", frame);
@@ -5034,7 +5086,20 @@ void StopDummyControllerRecording()
 
 void SetDummyCaptureGameFocus(bool focused)
 {
-	dummyCaptureGameFocused.store(focused, std::memory_order_relaxed);
+	if (dummyCaptureGameFocused.exchange(focused, std::memory_order_relaxed) && !focused)
+		clearTrainingInputDelay.store(true, std::memory_order_relaxed);
+}
+
+int GetTrainingInputDelay()
+{
+	return trainingInputDelay.load(std::memory_order_relaxed);
+}
+
+void SetTrainingInputDelay(int frames)
+{
+	const int delay = std::clamp(frames, 0, MaxTrainingInputDelay);
+	if (trainingInputDelay.exchange(delay, std::memory_order_relaxed) != delay)
+		clearTrainingInputDelay.store(true, std::memory_order_relaxed);
 }
 
 void FinishManualRecording(int p1Index, int& p1Length, int p2Index, int& p2Length)
@@ -5052,7 +5117,10 @@ uint32_t ConvertDummyFightInput(int player, uint32_t buttons, int alternateContr
 	{
 		const std::lock_guard lock(RecordingMutex);
 		if (liveDummyButtons && player == 0)
+		{
+			clearTrainingInputDelay.store(true, std::memory_order_relaxed);
 			return 0;
+		}
 		if (liveDummyButtons && player == 1)
 		{
 			buttons = *liveDummyButtons;
@@ -5075,9 +5143,11 @@ uint32_t ConvertDummyFightInput(int player, uint32_t buttons, int alternateContr
 		{
 			buttons = *playbackP1Buttons;
 		}
+		const auto input = reinterpret_cast<uint32_t (*)(int, uint32_t, int)>(_addr(FightInputConversionFunction))(
+			player, buttons, alternateControls);
+		return player == 0
+			? DelayPlayerInput(input, !playingBackP1Input && !IsDummyControllerRecording()) : input;
 	}
-	return reinterpret_cast<uint32_t (*)(int, uint32_t, int)>(_addr(FightInputConversionFunction))(
-		player, buttons, alternateControls);
 }
 
 void FUN_1402b41b0(longlong param_1)
@@ -5092,6 +5162,7 @@ void FUN_1402b41b0(longlong param_1)
 	const auto input = reinterpret_cast<uint8_t*>(param_1);
 	const auto recordingPlayers = recording ? 3u : PlayerMask(recordingP1, recordingP2);
 	const auto playbackPlayers = replaying ? 3u : PlayerMask(replayingP1, replayingP2);
+	playingBackP1Input = (playbackPlayers & 1u) != 0;
 	static unsigned lastPlaybackPlayers = 0;
 	static int lastPlaybackSlot = 0;
 	if (playbackPlayers != lastPlaybackPlayers || (playbackPlayers && traceSlot != lastPlaybackSlot))

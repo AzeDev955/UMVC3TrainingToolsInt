@@ -4,6 +4,6 @@
 
 namespace ReleaseUpdate
 {
-	inline constexpr char VersionTag[] = "v1.0.0";
+	inline constexpr char VersionTag[] = "v1.0.1";
 	void CheckAtStartup(HWND toolWindow);
 }
