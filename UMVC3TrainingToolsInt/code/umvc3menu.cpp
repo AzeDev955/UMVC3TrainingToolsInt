@@ -30,24 +30,20 @@
 //Should speak for itself.
 bool CheckTheMode()
 {
-	//Reads The Needed Pointer.
-	sBattleSetting = *(uint64_t*)_addr(0x140d50e58);
-
-	if (sBattleSetting) {
-		//Reads the match/menu flag.
-		//GameMode = *(uint64_t*)_addr(sBattleSetting + 0x34C);
-		GameMode = *(int*)(sBattleSetting + 0x34C);
-
-		if (GameMode == 5)
-		{
-			return true;
-		}
-		else
-		{
-			return false;
-		}
+	const auto settings = *reinterpret_cast<const uintptr_t*>(_addr(0x140d50e58));
+	int mode = 0;
+	SIZE_T bytes = 0;
+	// The game can free the settings object while the tool window thread is polling it.
+	if (!settings || !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(settings + 0x34c),
+		&mode, sizeof(mode), &bytes) || bytes != sizeof(mode))
+	{
+		sBattleSetting = 0;
+		return false;
 	}
-	return false;
+
+	sBattleSetting = settings;
+	GameMode = mode;
+	return mode == 5;
 }
 
 void CheckIfInMatch()
